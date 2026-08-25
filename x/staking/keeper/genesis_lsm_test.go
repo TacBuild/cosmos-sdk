@@ -91,11 +91,25 @@ func (s *KeeperTestSuite) TestInitGenesisRestoresLSMState() {
 	pending := keeper.GetPendingTokenizeShareAuthorizations(ctx, completionTime)
 	require.Equal([]string{expiringAddr.String()}, pending.Addresses)
 
+	// The denom index must be rebuilt too, otherwise share tokens cannot be
+	// redeemed after a restart.
+	byDenom, err := keeper.GetTokenizeShareRecordByDenom(ctx, record1.GetShareTokenDenom())
+	require.NoError(err)
+	require.Equal(record1, byDenom)
+
 	exported := keeper.ExportGenesis(ctx)
 	require.Equal(genesis.TokenizeShareRecords, exported.TokenizeShareRecords)
 	require.Equal(genesis.LastTokenizeShareRecordId, exported.LastTokenizeShareRecordId)
 	require.Equal(genesis.TotalLiquidStakedTokens, exported.TotalLiquidStakedTokens)
-	require.Len(exported.TokenizeShareLocks, 2)
+
+	// Locks must survive verbatim: address, status and completion time. Only
+	// asserting the length here would hide a bad address slice or a lost
+	// completion time in GetAllTokenizeShareLocks.
+	require.ElementsMatch(genesis.TokenizeShareLocks, exported.TokenizeShareLocks)
+
+	// Exporting the same state twice must be identical, otherwise validators
+	// restarting from this genesis cannot agree on an app hash.
+	require.Equal(exported, keeper.ExportGenesis(ctx))
 }
 
 func (s *KeeperTestSuite) TestInitGenesisPanicsWhenLastTokenizeShareRecordIDIsTooLow() {
