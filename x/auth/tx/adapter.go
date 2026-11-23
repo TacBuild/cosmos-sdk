@@ -60,12 +60,15 @@ func (w *wrapper) GetSigningTxData() txsigning.TxData {
 		modeInfo := &txv1beta1.ModeInfo{}
 		adaptModeInfo(signerInfo.ModeInfo, modeInfo)
 		txSignerInfo := &txv1beta1.SignerInfo{
-			PublicKey: &anypb.Any{
-				TypeUrl: signerInfo.PublicKey.TypeUrl,
-				Value:   signerInfo.PublicKey.Value,
-			},
 			Sequence: signerInfo.Sequence,
 			ModeInfo: modeInfo,
+		}
+		// A signer may omit a public key already known to the chain.
+		if signerInfo.PublicKey != nil {
+			txSignerInfo.PublicKey = &anypb.Any{
+				TypeUrl: signerInfo.PublicKey.TypeUrl,
+				Value:   signerInfo.PublicKey.Value,
+			}
 		}
 		txSignerInfos[i] = txSignerInfo
 	}
@@ -123,17 +126,25 @@ func adaptModeInfo(legacy *tx.ModeInfo, res *txv1beta1.ModeInfo) {
 			},
 		}
 	case *tx.ModeInfo_Multi_:
-		multiModeInfos := legacy.GetMulti().ModeInfos
+		if mi.Multi == nil {
+			res.Sum = &txv1beta1.ModeInfo_Multi_{Multi: &txv1beta1.ModeInfo_Multi{}}
+			return
+		}
+		multiModeInfos := mi.Multi.ModeInfos
 		modeInfos := make([]*txv1beta1.ModeInfo, len(multiModeInfos))
 		for _, modeInfo := range multiModeInfos {
 			adaptModeInfo(modeInfo, &txv1beta1.ModeInfo{})
 		}
+		var bitarray *multisigv1beta1.CompactBitArray
+		if mi.Multi.Bitarray != nil {
+			bitarray = &multisigv1beta1.CompactBitArray{
+				Elems:           mi.Multi.Bitarray.Elems,
+				ExtraBitsStored: mi.Multi.Bitarray.ExtraBitsStored,
+			}
+		}
 		res.Sum = &txv1beta1.ModeInfo_Multi_{
 			Multi: &txv1beta1.ModeInfo_Multi{
-				Bitarray: &multisigv1beta1.CompactBitArray{
-					Elems:           mi.Multi.Bitarray.Elems,
-					ExtraBitsStored: mi.Multi.Bitarray.ExtraBitsStored,
-				},
+				Bitarray:  bitarray,
 				ModeInfos: modeInfos,
 			},
 		}

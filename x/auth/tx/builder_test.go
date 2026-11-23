@@ -143,6 +143,11 @@ func TestSetSignaturesNoPublicKey(t *testing.T) {
 	}
 	err := txBuilder.SetSignatures(sig2)
 	require.NoError(t, err)
+
+	signerInfos := txBuilder.GetSigningTxData().AuthInfo.GetSignerInfos()
+	require.Len(t, signerInfos, 1)
+	require.Nil(t, signerInfos[0].PublicKey)
+	require.Equal(t, sig2.Sequence, signerInfos[0].Sequence)
 }
 
 func TestBuilderValidateBasic(t *testing.T) {
